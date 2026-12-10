@@ -1,0 +1,28 @@
+package com.aldo.auth_service.controller;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.aldo.auth_service.dtos.auth.RegistroRequest;
+import com.aldo.auth_service.dtos.auth.RegistroResponse;
+import com.aldo.auth_service.service.Interfaces.AuthService;
+
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+
+@RestController
+@RequestMapping("/auth")
+@RequiredArgsConstructor
+public class AuthController {
+    
+    private final AuthService authService;
+
+    @PostMapping("/registro")
+    public ResponseEntity<RegistroResponse> registro (@Valid @RequestBody RegistroRequest registroRequest) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(authService.registro(registroRequest));
+    }
+}
