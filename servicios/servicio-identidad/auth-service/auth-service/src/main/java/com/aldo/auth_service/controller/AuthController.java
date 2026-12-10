@@ -7,6 +7,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.aldo.auth_service.dtos.auth.LoginRequest;
+import com.aldo.auth_service.dtos.auth.LoginResponse;
 import com.aldo.auth_service.dtos.auth.RegistroRequest;
 import com.aldo.auth_service.dtos.auth.RegistroResponse;
 import com.aldo.auth_service.service.Interfaces.AuthService;
@@ -24,5 +26,10 @@ public class AuthController {
     @PostMapping("/registro")
     public ResponseEntity<RegistroResponse> registro (@Valid @RequestBody RegistroRequest registroRequest) {
         return ResponseEntity.status(HttpStatus.CREATED).body(authService.registro(registroRequest));
+    }
+
+    @PostMapping("/login")
+    public ResponseEntity<LoginResponse> login (@Valid @RequestBody LoginRequest loginRequest) {
+        return ResponseEntity.ok(authService.login(loginRequest));
     }
 }
