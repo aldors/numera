@@ -1,16 +1,30 @@
 package com.aldo.auth_service.service.Implementaciones;
 
+import java.time.Instant;
+
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.aldo.auth_service.dtos.auth.LoginRequest;
+import com.aldo.auth_service.dtos.auth.LoginResponse;
 import com.aldo.auth_service.dtos.auth.RegistroRequest;
 import com.aldo.auth_service.dtos.auth.RegistroResponse;
+import com.aldo.auth_service.entity.RefreshToken;
 import com.aldo.auth_service.entity.Usuario;
 import com.aldo.auth_service.exception.EmailExistenteException;
+import com.aldo.auth_service.exception.UsuarioNoEncontradoException;
+import com.aldo.auth_service.mapper.LoginMapper;
 import com.aldo.auth_service.mapper.RegistroMapper;
+import com.aldo.auth_service.repository.RefreshTokenRepository;
 import com.aldo.auth_service.repository.UsuarioRepository;
+import com.aldo.auth_service.security.JwtService;
 import com.aldo.auth_service.service.Interfaces.AuthService;
 
 import lombok.RequiredArgsConstructor;
@@ -21,6 +35,13 @@ public class AuthServiceImpl implements AuthService {
 
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
+    private final AuthenticationManager authenticationManager;
+    private final JwtService jwtService;
+    private final UserDetailsService userDetailsService;
+    private final RefreshTokenRepository refreshTokenRepository;
+
+    @Value("${jwt.expirationRefreshToken}")
+    private long jwtExpirationRefreshToken;
 
     @Override
     @Transactional
@@ -38,6 +59,38 @@ public class AuthServiceImpl implements AuthService {
         } catch (DataIntegrityViolationException ex) {
             throw new EmailExistenteException();
         }
+    }
+
+    @Override
+    @Transactional
+    public LoginResponse login(LoginRequest loginRequest) {
+        
+        authenticationManager.authenticate(
+            new UsernamePasswordAuthenticationToken(
+                loginRequest.getEmail(),
+                loginRequest.getPassword()
+            )
+        );
+
+        UserDetails userDetails = userDetailsService.loadUserByUsername(loginRequest.getEmail());
+
+        Usuario usuario = usuarioRepository.findByEmailIgnoreCase(loginRequest.getEmail())
+        .orElseThrow(() -> new UsuarioNoEncontradoException());
+        
+        refreshTokenRepository.deleteByUsuario(usuario);
+        
+        String accessToken = jwtService.generateAccessToken(userDetails);
+        String refreshToken = jwtService.generateRefreshToken(userDetails);
+        
+        RefreshToken refreshTokenEntity = RefreshToken.builder()
+            .token(refreshToken)
+            .usuario(usuario)
+            .fechaExpiracion(Instant.now().plusSeconds(jwtExpirationRefreshToken / 1000))
+            .build();
+
+        refreshTokenRepository.save(refreshTokenEntity);
+
+        return LoginMapper.toResponse(accessToken, refreshToken);
     }
     
 }
