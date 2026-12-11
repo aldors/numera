@@ -5,6 +5,7 @@ import java.time.Instant;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -14,11 +15,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.aldo.auth_service.dtos.auth.LoginRequest;
 import com.aldo.auth_service.dtos.auth.LoginResponse;
+import com.aldo.auth_service.dtos.auth.RefreshTokenRequest;
 import com.aldo.auth_service.dtos.auth.RegistroRequest;
 import com.aldo.auth_service.dtos.auth.RegistroResponse;
 import com.aldo.auth_service.entity.RefreshToken;
 import com.aldo.auth_service.entity.Usuario;
 import com.aldo.auth_service.exception.EmailExistenteException;
+import com.aldo.auth_service.exception.RefreshTokenExpiradoException;
+import com.aldo.auth_service.exception.RefreshTokenNoEncontradoException;
+import com.aldo.auth_service.exception.RefreshTokenNoValidoException;
 import com.aldo.auth_service.exception.UsuarioNoEncontradoException;
 import com.aldo.auth_service.mapper.LoginMapper;
 import com.aldo.auth_service.mapper.RegistroMapper;
@@ -93,4 +98,36 @@ public class AuthServiceImpl implements AuthService {
         return LoginMapper.toResponse(accessToken, refreshToken);
     }
     
+    @Override
+    @Transactional(noRollbackFor = {DisabledException.class, RefreshTokenExpiradoException.class})
+    public LoginResponse refreshToken(RefreshTokenRequest refreshTokenRequest) {
+        
+        RefreshToken refreshTokenEntity = refreshTokenRepository.findByToken(refreshTokenRequest.getRefreshToken())
+            .orElseThrow(() -> new RefreshTokenNoEncontradoException());
+
+        Instant fechaExpiracion = refreshTokenEntity.getFechaExpiracion();
+
+        if(fechaExpiracion == null || fechaExpiracion.isBefore(Instant.now())){
+            refreshTokenRepository.deleteByToken(refreshTokenRequest.getRefreshToken());
+            throw new RefreshTokenExpiradoException();
+        }
+
+        Usuario usuario = refreshTokenEntity.getUsuario();
+        String email = usuario.getEmail();
+
+        UserDetails userDetails = userDetailsService.loadUserByUsername(email);
+
+        if(!userDetails.isEnabled()){
+            refreshTokenRepository.deleteByUsuario(usuario);
+            throw new DisabledException("La cuenta está desactivada");
+        }
+
+        if(!jwtService.isValid(refreshTokenRequest.getRefreshToken(), userDetails)){
+            throw new RefreshTokenNoValidoException();
+        }
+
+        String nuevoAccesToken = jwtService.generateAccessToken(userDetails);
+
+        return LoginMapper.toResponse(nuevoAccesToken, refreshTokenRequest.getRefreshToken());
+    }
 }
