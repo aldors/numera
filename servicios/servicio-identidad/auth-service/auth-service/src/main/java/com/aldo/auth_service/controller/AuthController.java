@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.aldo.auth_service.dtos.auth.LoginRequest;
 import com.aldo.auth_service.dtos.auth.LoginResponse;
+import com.aldo.auth_service.dtos.auth.RefreshTokenRequest;
 import com.aldo.auth_service.dtos.auth.RegistroRequest;
 import com.aldo.auth_service.dtos.auth.RegistroResponse;
 import com.aldo.auth_service.service.Interfaces.AuthService;
@@ -24,12 +25,17 @@ public class AuthController {
     private final AuthService authService;
 
     @PostMapping("/registro")
-    public ResponseEntity<RegistroResponse> registro (@Valid @RequestBody RegistroRequest registroRequest) {
+    public ResponseEntity<RegistroResponse> registro(@Valid @RequestBody RegistroRequest registroRequest) {
         return ResponseEntity.status(HttpStatus.CREATED).body(authService.registro(registroRequest));
     }
 
     @PostMapping("/login")
-    public ResponseEntity<LoginResponse> login (@Valid @RequestBody LoginRequest loginRequest) {
+    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest loginRequest) {
         return ResponseEntity.ok(authService.login(loginRequest));
+    }
+
+    @PostMapping("/refresh-token")
+    public ResponseEntity<LoginResponse> refreshToken(@Valid @RequestBody RefreshTokenRequest refreshTokenRequest) {
+        return ResponseEntity.ok(authService.refreshToken(refreshTokenRequest));
     }
 }
