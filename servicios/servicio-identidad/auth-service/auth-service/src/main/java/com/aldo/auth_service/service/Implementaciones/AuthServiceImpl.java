@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.aldo.auth_service.dtos.auth.LoginRequest;
 import com.aldo.auth_service.dtos.auth.LoginResponse;
 import com.aldo.auth_service.dtos.auth.LogoutRequest;
+import com.aldo.auth_service.dtos.auth.MeResponse;
 import com.aldo.auth_service.dtos.auth.RefreshTokenRequest;
 import com.aldo.auth_service.dtos.auth.RegistroRequest;
 import com.aldo.auth_service.dtos.auth.RegistroResponse;
@@ -30,6 +31,7 @@ import com.aldo.auth_service.mapper.LoginMapper;
 import com.aldo.auth_service.mapper.RegistroMapper;
 import com.aldo.auth_service.repository.RefreshTokenRepository;
 import com.aldo.auth_service.repository.UsuarioRepository;
+import com.aldo.auth_service.security.CurrentUserService;
 import com.aldo.auth_service.security.JwtService;
 import com.aldo.auth_service.service.Interfaces.AuthService;
 
@@ -45,6 +47,7 @@ public class AuthServiceImpl implements AuthService {
     private final JwtService jwtService;
     private final UserDetailsService userDetailsService;
     private final RefreshTokenRepository refreshTokenRepository;
+    private final CurrentUserService currentUserService;
 
     @Value("${jwt.expirationRefreshToken}")
     private long jwtExpirationRefreshToken;
@@ -143,5 +146,12 @@ public class AuthServiceImpl implements AuthService {
         refreshTokenRepository.deleteByToken(logoutRequest.getRefreshToken());
 
         return "Sesión cerrada correctamente";
+    }
+
+    @Override
+    public MeResponse me() {
+
+        Usuario usuario = currentUserService.obtenerUsuarioActual();
+        return new MeResponse(usuario.getNombre(), usuario.getEmail(), usuario.getEstado().name(), usuario.getRol().name());
     }
 }
