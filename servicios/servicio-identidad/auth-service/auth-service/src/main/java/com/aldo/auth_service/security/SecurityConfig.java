@@ -34,7 +34,7 @@ public class SecurityConfig {
                 .httpBasic(httpBasic -> httpBasic.disable())
                 .sessionManagement(sess -> sess.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/auth/registro", "/auth/login").permitAll()
+                        .requestMatchers("/auth/registro", "/auth/login", "/auth/refresh-token").permitAll()
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(ex -> ex
