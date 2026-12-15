@@ -7,7 +7,6 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -33,6 +32,7 @@ import com.aldo.auth_service.repository.RefreshTokenRepository;
 import com.aldo.auth_service.repository.UsuarioRepository;
 import com.aldo.auth_service.security.CurrentUserService;
 import com.aldo.auth_service.security.JwtService;
+import com.aldo.auth_service.security.UsuarioPrincipal;
 import com.aldo.auth_service.service.Interfaces.AuthService;
 
 import lombok.RequiredArgsConstructor;
@@ -49,7 +49,7 @@ public class AuthServiceImpl implements AuthService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final CurrentUserService currentUserService;
 
-    @Value("${jwt.expirationRefreshToken}")
+    @Value("${jwt.expiration-refresh-token}")
     private long jwtExpirationRefreshToken;
 
     @Override
@@ -81,15 +81,17 @@ public class AuthServiceImpl implements AuthService {
             )
         );
 
-        UserDetails userDetails = userDetailsService.loadUserByUsername(loginRequest.getEmail());
+        UsuarioPrincipal usuarioPrincipal = (UsuarioPrincipal) userDetailsService.loadUserByUsername(
+                                                loginRequest.getEmail()
+                                            );
 
         Usuario usuario = usuarioRepository.findByEmailIgnoreCase(loginRequest.getEmail())
         .orElseThrow(() -> new UsuarioNoEncontradoException());
         
         refreshTokenRepository.deleteByUsuario(usuario);
         
-        String accessToken = jwtService.generateAccessToken(userDetails);
-        String refreshToken = jwtService.generateRefreshToken(userDetails);
+        String accessToken = jwtService.generateAccessToken(usuarioPrincipal);
+        String refreshToken = jwtService.generateRefreshToken(usuarioPrincipal);
         
         RefreshToken refreshTokenEntity = RefreshToken.builder()
             .token(refreshToken)
@@ -119,18 +121,20 @@ public class AuthServiceImpl implements AuthService {
         Usuario usuario = refreshTokenEntity.getUsuario();
         String email = usuario.getEmail();
 
-        UserDetails userDetails = userDetailsService.loadUserByUsername(email);
+        UsuarioPrincipal usuarioPrincipal = (UsuarioPrincipal) userDetailsService.loadUserByUsername(
+                                                email
+                                            );
 
-        if(!userDetails.isEnabled()){
+        if(!usuarioPrincipal.isEnabled()){
             refreshTokenRepository.deleteByUsuario(usuario);
             throw new DisabledException("La cuenta está desactivada");
         }
 
-        if(!jwtService.isValid(refreshTokenRequest.getRefreshToken(), userDetails)){
+        if(!jwtService.isValid(refreshTokenRequest.getRefreshToken(), usuarioPrincipal, "refresh")){
             throw new RefreshTokenNoValidoException();
         }
 
-        String nuevoAccesToken = jwtService.generateAccessToken(userDetails);
+        String nuevoAccesToken = jwtService.generateAccessToken(usuarioPrincipal);
 
         return LoginMapper.toResponse(nuevoAccesToken, refreshTokenRequest.getRefreshToken());
     }

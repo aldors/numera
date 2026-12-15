@@ -1,14 +1,16 @@
 package com.aldo.auth_service.security;
 
 import java.io.IOException;
+import java.util.UUID;
 
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -46,24 +48,22 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 return;
             }
 
-            String email = jwtService.extractEmail(token);
+            UUID IdUsuario = jwtService.extraerIdUsuario(token);
         
+            UsuarioPrincipal usuario = userDetailsService.loadById(IdUsuario);
 
-            if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
+            if (usuario.isEnabled() && jwtService.isValid(token, usuario, "access") && SecurityContextHolder.getContext().getAuthentication() == null) {
 
-                UserDetails user = userDetailsService.loadUserByUsername(email);
+                UsernamePasswordAuthenticationToken auth =
+                            new UsernamePasswordAuthenticationToken(usuario, null, usuario.getAuthorities());
 
-                if (jwtService.isValid(token, user)) {
-                    UsernamePasswordAuthenticationToken auth =
-                            new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
+                auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
 
-                    auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-
-                    SecurityContextHolder.getContext().setAuthentication(auth);
-                }
+                SecurityContextHolder.getContext().setAuthentication(auth);
+                
             }
 
-        } catch (Exception e) {
+        } catch (JwtException | IllegalArgumentException | UsernameNotFoundException ex) {
             
             SecurityContextHolder.clearContext();
         }

@@ -1,88 +1,93 @@
 package com.aldo.auth_service.security;
 
-import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Date;
+import java.util.List;
+import java.util.UUID;
 
-import javax.crypto.SecretKey;
-
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.stereotype.Service;
+import java.security.interfaces.RSAPrivateKey;
+import java.security.interfaces.RSAPublicKey;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.security.Keys;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.stereotype.Service;
 
 import lombok.RequiredArgsConstructor;
 
-@Service 
-@RequiredArgsConstructor 
+@Service
+@RequiredArgsConstructor
 public class JwtService {
-    
-    @Value("${jwt.secret}")
-    private String SECRET_KEY;
 
-    
-    @Value("${jwt.expirationAccessToken}")
-    private long jwtExpirationAccessToken;
+    private final RSAPrivateKey clavePrivada;
+    private final RSAPublicKey clavePublica;
 
-    @Value("${jwt.expirationRefreshToken}")
-    private long jwtExpirationRefreshToken;
-    
+    @Value("${jwt.issuer}")
+    private String emisor;
 
-    public String generateAccessToken(UserDetails userDetails) {
+    @Value("${jwt.expiration-access-token}")
+    private long expiracionAccessToken;
+
+    @Value("${jwt.expiration-refresh-token}")
+    private long expiracionRefreshToken;
+
+    public String generateAccessToken(UsuarioPrincipal usuario) {
+        return generateToken(usuario, "access", expiracionAccessToken);
+    }
+
+    public String generateRefreshToken(UsuarioPrincipal usuario) {
+        return generateToken(usuario, "refresh", expiracionRefreshToken);
+    }
+
+    private String generateToken(UsuarioPrincipal usuario, String tipo, long duracion) {
+        
+        Instant ahora = Instant.now();
+
+        List<String> roles = usuario.getAuthorities()
+                .stream()
+                .map(GrantedAuthority::getAuthority)
+                .toList();
 
         return Jwts.builder()
-                .subject(userDetails.getUsername())
-                .claim("roles", userDetails.getAuthorities())
-                .claim("type", "access")
-                .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + jwtExpirationAccessToken))
-                .signWith(getKey())
+                .issuer(emisor)
+                .subject(usuario.getId().toString())
+                .claim("roles", roles)
+                .claim("type", tipo)
+                .issuedAt(Date.from(ahora))
+                .expiration(Date.from(ahora.plusMillis(duracion)))
+                .signWith(clavePrivada, Jwts.SIG.RS256)
                 .compact();
     }
 
-    public String generateRefreshToken(UserDetails userDetails) {
-        return Jwts.builder()
-                .subject(userDetails.getUsername())
-                .claim("roles", userDetails.getAuthorities())
-                .claim("type", "refresh")
-                .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + jwtExpirationRefreshToken))
-                .signWith(getKey())
-                .compact();
-    }
-
-    public String extractEmail(String token) {
-        return extractClaims(token).getSubject();
+    public UUID extraerIdUsuario(String token) {
+        return UUID.fromString(extractClaims(token).getSubject());
     }
 
     public String extractTokenType(String token) {
         return extractClaims(token).get("type", String.class);
     }
 
-    public boolean isValid(String token, UserDetails userDetails) {
-        try {     
-            final String email = extractEmail(token);
-            return email.equals(userDetails.getUsername()) && !isExpired(token);
-        } catch (Exception e) {
+    public boolean isValid(String token, UsuarioPrincipal usuario, String tipoEsperado) {
+        try {
+            Claims claims = extractClaims(token);
+
+            return claims.getSubject().equals(usuario.getId().toString())
+                    && tipoEsperado.equals(claims.get("type", String.class));
+
+        } catch (JwtException | IllegalArgumentException ex) {
             return false;
         }
     }
 
-    private boolean isExpired(String token) {
-        return extractClaims(token).getExpiration().before(new Date());
-    }
-
-    private Claims extractClaims(String token) {
+    public Claims extractClaims(String token) {
         return Jwts.parser()
-                .verifyWith(getKey())
+                .verifyWith(clavePublica)
+                .requireIssuer(emisor)
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
-    }
-
-    private SecretKey getKey() {
-        return Keys.hmacShaKeyFor(SECRET_KEY.getBytes(StandardCharsets.UTF_8));
     }
 }
