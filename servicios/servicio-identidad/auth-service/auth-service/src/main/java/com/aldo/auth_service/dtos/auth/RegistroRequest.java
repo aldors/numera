@@ -10,11 +10,11 @@ import lombok.Setter;
 @Setter
 public class RegistroRequest {
     
-    @NotBlank(message = "El nombre es obligarorio")
+    @NotBlank(message = "El nombre es obligatorio")
     @Size(max = 80, message = "El nombre no puede superar los 80 caracteres")
     private String nombre;
 
-    @NotBlank(message = "El apellido es obligarorio")
+    @NotBlank(message = "El apellido es obligatorio")
     @Size(max = 100, message = "El apellido no puede superar los 100 caracteres")
     private String apellido;
 

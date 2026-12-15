@@ -152,6 +152,12 @@ public class AuthServiceImpl implements AuthService {
     public MeResponse me() {
 
         Usuario usuario = currentUserService.obtenerUsuarioActual();
-        return new MeResponse(usuario.getNombre(), usuario.getEmail(), usuario.getEstado().name(), usuario.getRol().name());
+        return new MeResponse(
+            usuario.getId(),
+            usuario.getNombre(), 
+            usuario.getEmail(), 
+            usuario.getEstado().name(), 
+            usuario.getRol().name()
+        );
     }
 }
