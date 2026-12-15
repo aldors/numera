@@ -9,8 +9,10 @@ import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jws;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.UnsupportedJwtException;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.GrantedAuthority;
@@ -72,22 +74,36 @@ public class JwtService {
 
     public boolean isValid(String token, UsuarioPrincipal usuario, String tipoEsperado) {
         try {
-            Claims claims = extractClaims(token);
-
-            return claims.getSubject().equals(usuario.getId().toString())
-                    && tipoEsperado.equals(claims.get("type", String.class));
+            return isValid(
+                extractClaims(token),
+                usuario,
+                tipoEsperado
+            );
 
         } catch (JwtException | IllegalArgumentException ex) {
             return false;
         }
     }
 
+    public boolean isValid(Claims claims, UsuarioPrincipal usuario, String tipoEsperado) {
+        return claims.getSubject().equals(usuario.getId().toString())
+            && tipoEsperado.equals(claims.get("type", String.class));
+    }
+
     public Claims extractClaims(String token) {
-        return Jwts.parser()
-                .verifyWith(clavePublica)
-                .requireIssuer(emisor)
-                .build()
-                .parseSignedClaims(token)
-                .getPayload();
+        
+        Jws<Claims> jwt = Jwts.parser()
+            .verifyWith(clavePublica)
+            .requireIssuer(emisor)
+            .build()
+            .parseSignedClaims(token);
+
+        if (!Jwts.SIG.RS256.getId().equals(jwt.getHeader().getAlgorithm())) {
+            throw new UnsupportedJwtException(
+                "El algoritmo del token no está permitido"
+            );
+        }
+
+        return jwt.getPayload();
     }
 }

@@ -35,7 +35,7 @@ public class SecurityConfig {
                 .sessionManagement(sess -> sess.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/auth/registro", "/auth/login", "/auth/refresh-token").permitAll()
-                        .requestMatchers("/auth/logout", "/auth/me").hasAnyRole("USER")
+                        .requestMatchers("/auth/logout", "/auth/me").hasRole("USER")
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(ex -> ex

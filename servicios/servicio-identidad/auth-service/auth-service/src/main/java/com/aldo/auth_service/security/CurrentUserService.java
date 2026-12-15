@@ -21,12 +21,10 @@ public class CurrentUserService {
         
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         
-        if(authentication == null || !authentication.isAuthenticated() || "anonymousUser".equals(authentication.getPrincipal())) {
+        if(authentication == null || !authentication.isAuthenticated() || !(authentication.getPrincipal() instanceof UsuarioPrincipal usuarioPrincipal)) {
             throw new InsufficientAuthenticationException("Usuario no autenticado");
         }
-        
-        String email = authentication.getName();
 
-        return usuarioRepository.findByEmailIgnoreCase(email).orElseThrow(() -> new UsuarioNoEncontradoException());
+        return usuarioRepository.findById(usuarioPrincipal.getId()).orElseThrow(() -> new UsuarioNoEncontradoException());
     }
 }
