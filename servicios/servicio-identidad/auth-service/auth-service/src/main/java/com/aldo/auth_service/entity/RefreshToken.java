@@ -39,8 +39,8 @@ public class RefreshToken {
     @JoinColumn(name = "usuario_id", nullable = false)
     private Usuario usuario;
 
-    @Column(nullable = false, unique = true, length = 768)
-    private String token;
+    @Column(name = "token_hash", nullable = false, unique = true, length = 64)
+    private String tokenHash;
 
     @Column(name = "fecha_expiracion", nullable = false)
     private Instant fechaExpiracion;
@@ -54,5 +54,15 @@ public class RefreshToken {
     @PrePersist
     protected void prePersist() {
         fechaCreacion = Instant.now();
+    }
+
+    public boolean estaActivo() {
+        return fechaRevocacion == null && fechaExpiracion.isAfter(Instant.now());
+    }
+
+    public void revocar() {
+        if (fechaRevocacion == null) {
+            fechaRevocacion = Instant.now();
+        }
     }
 }

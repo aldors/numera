@@ -1,5 +1,6 @@
 package com.aldo.auth_service.repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -12,7 +13,6 @@ import com.aldo.auth_service.entity.Usuario;
 @Repository
 public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID>{
     
-    void deleteByUsuario(Usuario usuario);
-    Optional<RefreshToken> findByToken(String refreshToken);
-    void deleteByToken(String refreshToken);
+    Optional<RefreshToken> findByTokenHash(String refreshToken);
+    List<RefreshToken> findAllByUsuarioAndFechaRevocacionIsNull(Usuario usuario);
 }

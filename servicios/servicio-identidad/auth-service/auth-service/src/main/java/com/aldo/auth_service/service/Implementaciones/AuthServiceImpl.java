@@ -31,6 +31,7 @@ import com.aldo.auth_service.mapper.RegistroMapper;
 import com.aldo.auth_service.repository.RefreshTokenRepository;
 import com.aldo.auth_service.repository.UsuarioRepository;
 import com.aldo.auth_service.security.CurrentUserService;
+import com.aldo.auth_service.security.HashTokenService;
 import com.aldo.auth_service.security.JwtService;
 import com.aldo.auth_service.security.UsuarioPrincipal;
 import com.aldo.auth_service.service.Interfaces.AuthService;
@@ -48,6 +49,7 @@ public class AuthServiceImpl implements AuthService {
     private final UserDetailsService userDetailsService;
     private final RefreshTokenRepository refreshTokenRepository;
     private final CurrentUserService currentUserService;
+    private final HashTokenService hashTokenService;
 
     @Value("${jwt.expiration-refresh-token}")
     private long jwtExpirationRefreshToken;
@@ -87,14 +89,14 @@ public class AuthServiceImpl implements AuthService {
 
         Usuario usuario = usuarioRepository.findByEmailIgnoreCase(loginRequest.getEmail())
         .orElseThrow(() -> new UsuarioNoEncontradoException());
-        
-        refreshTokenRepository.deleteByUsuario(usuario);
-        
+                
         String accessToken = jwtService.generateAccessToken(usuarioPrincipal);
         String refreshToken = jwtService.generateRefreshToken(usuarioPrincipal);
+
+        String tokenHash = hashTokenService.calcularHash(refreshToken);
         
         RefreshToken refreshTokenEntity = RefreshToken.builder()
-            .token(refreshToken)
+            .tokenHash(tokenHash)
             .usuario(usuario)
             .fechaExpiracion(Instant.now().plusSeconds(jwtExpirationRefreshToken / 1000))
             .build();
@@ -107,47 +109,64 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional(noRollbackFor = {DisabledException.class, RefreshTokenExpiradoException.class})
     public LoginResponse refreshToken(RefreshTokenRequest refreshTokenRequest) {
-        
-        RefreshToken refreshTokenEntity = refreshTokenRepository.findByToken(refreshTokenRequest.getRefreshToken())
+
+        String tokenRecibido = refreshTokenRequest.getRefreshToken();
+        String tokenHash = hashTokenService.calcularHash(tokenRecibido);
+
+        RefreshToken refreshTokenEntity = refreshTokenRepository.findByTokenHash(tokenHash)
             .orElseThrow(() -> new RefreshTokenNoEncontradoException());
 
-        Instant fechaExpiracion = refreshTokenEntity.getFechaExpiracion();
+        if (refreshTokenEntity.getFechaRevocacion() != null) {
+            throw new RefreshTokenNoValidoException();
+        }
 
-        if(fechaExpiracion == null || fechaExpiracion.isBefore(Instant.now())){
-            refreshTokenRepository.deleteByToken(refreshTokenRequest.getRefreshToken());
+        if (!refreshTokenEntity.getFechaExpiracion().isAfter(Instant.now())) {
+            refreshTokenEntity.revocar();
             throw new RefreshTokenExpiradoException();
         }
 
         Usuario usuario = refreshTokenEntity.getUsuario();
-        String email = usuario.getEmail();
 
         UsuarioPrincipal usuarioPrincipal = (UsuarioPrincipal) userDetailsService.loadUserByUsername(
-                                                email
+                                                usuario.getEmail()
                                             );
 
-        if(!usuarioPrincipal.isEnabled()){
-            refreshTokenRepository.deleteByUsuario(usuario);
+        if (!usuarioPrincipal.isEnabled()) {
+            refreshTokenRepository.findAllByUsuarioAndFechaRevocacionIsNull(usuario).forEach(RefreshToken::revocar);
             throw new DisabledException("La cuenta está desactivada");
         }
 
-        if(!jwtService.isValid(refreshTokenRequest.getRefreshToken(), usuarioPrincipal, "refresh")){
+        if (!jwtService.isValid(tokenRecibido, usuarioPrincipal, "refresh")) {
             throw new RefreshTokenNoValidoException();
         }
 
-        String nuevoAccesToken = jwtService.generateAccessToken(usuarioPrincipal);
+        String nuevoAccessToken = jwtService.generateAccessToken(usuarioPrincipal);
 
-        return LoginMapper.toResponse(nuevoAccesToken, refreshTokenRequest.getRefreshToken());
+        return LoginMapper.toResponse(nuevoAccessToken, tokenRecibido);
     }
 
     @Override
     @Transactional
     public String logout(LogoutRequest logoutRequest) {
 
-        if(!refreshTokenRepository.findByToken(logoutRequest.getRefreshToken()).isPresent()){
-            throw new RefreshTokenNoEncontradoException();
+        String tokenRecibido = logoutRequest.getRefreshToken();
+        String tokenHash = hashTokenService.calcularHash(tokenRecibido);
+
+        RefreshToken refreshTokenEntity = refreshTokenRepository
+            .findByTokenHash(tokenHash)
+            .orElseThrow(RefreshTokenNoEncontradoException::new);
+
+        Usuario usuarioActual = currentUserService.obtenerUsuarioActual();
+
+        if (!refreshTokenEntity.getUsuario().getId().equals(usuarioActual.getId())) {
+            throw new RefreshTokenNoValidoException();
         }
 
-        refreshTokenRepository.deleteByToken(logoutRequest.getRefreshToken());
+        if (refreshTokenEntity.getFechaRevocacion() != null) {
+            throw new RefreshTokenNoValidoException();
+        }
+
+        refreshTokenEntity.revocar();
 
         return "Sesión cerrada correctamente";
     }
