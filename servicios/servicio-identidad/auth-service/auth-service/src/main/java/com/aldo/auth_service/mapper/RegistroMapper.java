@@ -1,13 +1,10 @@
 package com.aldo.auth_service.mapper;
 
-import org.springframework.stereotype.Component;
-
 import com.aldo.auth_service.dtos.auth.RegistroRequest;
 import com.aldo.auth_service.dtos.auth.RegistroResponse;
 import com.aldo.auth_service.entity.Usuario;
 import com.aldo.auth_service.enums.Role;
 
-@Component
 public class RegistroMapper {
     
     public static Usuario toEntity(RegistroRequest registroRequest){

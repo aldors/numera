@@ -56,7 +56,7 @@ public class GlobalExceptionHandler {
         ApiError apiError = new ApiError(
                 HttpStatus.UNAUTHORIZED.value(),
                 "Credenciales incorrectas",
-                List.of(ex.getMessage())
+                List.of("El correo electrónico o la contraseña son incorrectos")
         );
 
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(apiError);
@@ -68,7 +68,7 @@ public class GlobalExceptionHandler {
         ApiError apiError = new ApiError(
                 HttpStatus.FORBIDDEN.value(),
                 "Cuenta desactivada",
-                List.of(ex.getMessage())
+                List.of("La cuenta no se encuentra habilitada")
         );
 
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(apiError);
@@ -118,12 +118,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiError> handleRefreshTokenNoEncontrado(RefreshTokenNoEncontradoException ex) {
             
         ApiError apiError = new ApiError(
-                HttpStatus.NOT_FOUND.value(),
+                HttpStatus.UNAUTHORIZED.value(),
                 "Refresh Token no encontrado",
-                List.of(ex.getMessage())
+                List.of("La sesión no es válida o ya no está disponible")
         );
 
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(apiError);
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(apiError);
     }
 
     @ExceptionHandler(RefreshTokenExpiradoException.class)
