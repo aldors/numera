@@ -63,4 +63,27 @@ public interface MovimientoRepository extends JpaRepository<Movimiento, UUID> {
         OR m.cuentaDestino.id = :cuentaId
     """)
     boolean existeMovimientoAsociado(@Param("cuentaId") UUID cuentaId);
+
+    @Query("""
+        SELECT m
+        FROM Movimiento m
+        WHERE m.cuenta.usuarioId = :usuarioId
+        AND m.fechaEliminacion IS NULL
+        ORDER BY m.fechaMovimiento DESC
+    """)
+    List<Movimiento> buscarActivosPorUsuario(
+        @Param("usuarioId") UUID usuarioId
+    );
+
+    @Query("""
+        SELECT m
+        FROM Movimiento m
+        WHERE m.id = :movimientoId
+        AND m.cuenta.usuarioId = :usuarioId
+        AND m.fechaEliminacion IS NULL
+    """)
+    Optional<Movimiento> buscarPorIdYUsuario(
+        @Param("movimientoId") UUID movimientoId,
+        @Param("usuarioId") UUID usuarioId
+    );
 }

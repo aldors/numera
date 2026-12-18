@@ -43,4 +43,20 @@ public interface CategoriaRepository extends JpaRepository<Categoria, UUID>{
         @Param("usuarioId") UUID usuarioId,
         @Param("tipo") TipoCategoria tipo
     );
+
+    @Query("""
+        SELECT c
+        FROM Categoria c
+        WHERE c.id = :categoriaId
+        AND c.tipo = :tipo
+        AND (
+            (c.predeterminada = true AND c.usuarioId IS NULL)
+            OR c.usuarioId = :usuarioId
+        )
+    """)
+    Optional<Categoria> buscarCategoriaDisponible(
+        @Param("categoriaId") UUID categoriaId,
+        @Param("usuarioId") UUID usuarioId,
+        @Param("tipo") TipoCategoria tipo
+    );
 }
