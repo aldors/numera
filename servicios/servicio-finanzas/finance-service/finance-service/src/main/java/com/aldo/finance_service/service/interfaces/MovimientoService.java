@@ -11,4 +11,6 @@ public interface MovimientoService {
     MovimientoResponse crear(MovimientoRequest request);
     List<MovimientoResponse> listar();
     MovimientoResponse obtener(UUID movimientoId);
+    MovimientoResponse actualizar(UUID movimientoId, MovimientoRequest request);
+    void eliminar(UUID movimientoId);
 }

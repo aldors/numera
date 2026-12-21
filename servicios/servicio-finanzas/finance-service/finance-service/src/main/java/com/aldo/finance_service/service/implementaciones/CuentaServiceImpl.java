@@ -3,7 +3,9 @@ package com.aldo.finance_service.service.implementaciones;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -14,6 +16,8 @@ import com.aldo.finance_service.dto.ActualizarCuentaRequest;
 import com.aldo.finance_service.dto.CrearCuentaRequest;
 import com.aldo.finance_service.entity.Cuenta;
 import com.aldo.finance_service.enums.TipoCuenta;
+import com.aldo.finance_service.enums.TipoEntidadHistorial;
+import com.aldo.finance_service.enums.TipoOperacionHistorial;
 import com.aldo.finance_service.exception.CuentaConMovimientosException;
 import com.aldo.finance_service.exception.CuentaNoEncontradaException;
 import com.aldo.finance_service.exception.DatosCuentaInvalidosException;
@@ -22,6 +26,7 @@ import com.aldo.finance_service.repository.CuentaRepository;
 import com.aldo.finance_service.repository.MovimientoRepository;
 import com.aldo.finance_service.security.CurrentUserService;
 import com.aldo.finance_service.service.interfaces.CuentaService;
+import com.aldo.finance_service.service.interfaces.HistorialCambioService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -36,6 +41,7 @@ public class CuentaServiceImpl implements CuentaService {
     private final MovimientoRepository movimientoRepository;
     private final CuentaMapper cuentaMapper;
     private final CurrentUserService currentUserService;
+    private final HistorialCambioService historialCambioService;
 
     @Override
     public CuentaResponse crear(CrearCuentaRequest request) {
@@ -51,7 +57,18 @@ public class CuentaServiceImpl implements CuentaService {
 
         validarDatosCreacion(request, cuenta);
 
-        return cuentaMapper.toResponse(cuentaRepository.save(cuenta.build()));
+        Cuenta cuentaGuardada = cuentaRepository.save(cuenta.build());
+
+        historialCambioService.registrar(
+            usuarioId,
+            TipoEntidadHistorial.CUENTA,
+            cuentaGuardada.getId(),
+            TipoOperacionHistorial.CREACION,
+            null,
+            obtenerDatosCuenta(cuentaGuardada)
+        );
+
+        return cuentaMapper.toResponse(cuentaGuardada);
     }
 
     @Override
@@ -84,6 +101,8 @@ public class CuentaServiceImpl implements CuentaService {
 
         Cuenta cuenta = buscarCuenta(cuentaId, usuarioId);
 
+        Map<String, Object> datosAnteriores = obtenerDatosCuenta(cuenta);
+
         cuenta.setNombre(validarNombre(request.getNombre()));
 
         if (cuenta.getTipo() == TipoCuenta.CREDITO) {
@@ -107,7 +126,18 @@ public class CuentaServiceImpl implements CuentaService {
             throw new DatosCuentaInvalidosException("Las cuentas que no son de crédito no tienen límite de crédito");
         }
 
-        return cuentaMapper.toResponse(cuentaRepository.save(cuenta));
+        Cuenta cuentaActualizada = cuentaRepository.save(cuenta);
+
+        historialCambioService.registrar(
+            usuarioId,
+            TipoEntidadHistorial.CUENTA,
+            cuentaActualizada.getId(),
+            TipoOperacionHistorial.EDICION,
+            datosAnteriores,
+            obtenerDatosCuenta(cuentaActualizada)
+        );
+
+        return cuentaMapper.toResponse(cuentaActualizada);
     }
 
     @Override
@@ -121,9 +151,21 @@ public class CuentaServiceImpl implements CuentaService {
             throw new CuentaConMovimientosException();
         }
 
+        Map<String, Object> datosAnteriores = obtenerDatosCuenta(cuenta);
+
         cuenta.setFechaEliminacion(Instant.now());
 
-        cuentaRepository.save(cuenta);
+        Cuenta cuentaEliminada = cuentaRepository.save(cuenta);
+
+        historialCambioService.registrar(
+            usuarioId,
+            TipoEntidadHistorial.CUENTA,
+            cuentaEliminada.getId(),
+            TipoOperacionHistorial.ELIMINACION,
+            datosAnteriores,
+            obtenerDatosCuenta(cuentaEliminada)
+        );
+
     }
 
 
@@ -222,6 +264,22 @@ public class CuentaServiceImpl implements CuentaService {
         }
 
         return nombreNormalizado;
+    }
+
+
+    private Map<String, Object> obtenerDatosCuenta(Cuenta cuenta) {
+
+        Map<String, Object> datos = new LinkedHashMap<>();
+
+        datos.put("nombre", cuenta.getNombre());
+        datos.put("tipo", cuenta.getTipo());
+        datos.put("saldoInicial", cuenta.getSaldoInicial());
+        datos.put("saldoActual", cuenta.getSaldoActual());
+        datos.put("limiteCredito", cuenta.getLimiteCredito());
+        datos.put("deudaActual", cuenta.getDeudaActual());
+        datos.put("fechaEliminacion", cuenta.getFechaEliminacion());
+
+        return datos;
     }
 
 }
