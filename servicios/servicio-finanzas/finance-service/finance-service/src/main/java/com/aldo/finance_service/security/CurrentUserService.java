@@ -2,6 +2,7 @@ package com.aldo.finance_service.security;
 
 import java.util.UUID;
 
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -11,10 +12,10 @@ import org.springframework.stereotype.Service;
 public class CurrentUserService {
     
     public UUID obtenerUsuarioId() {
-
+ 
         Authentication autenticacion = SecurityContextHolder.getContext().getAuthentication();
-
-        if (autenticacion == null || !autenticacion.isAuthenticated() || autenticacion.getPrincipal().equals("anonymousUser")) {
+        
+        if (autenticacion == null || !autenticacion.isAuthenticated() || autenticacion instanceof AnonymousAuthenticationToken || autenticacion.getPrincipal() == null) {
             throw new InsufficientAuthenticationException("Usuario no autenticado");
         }
 
