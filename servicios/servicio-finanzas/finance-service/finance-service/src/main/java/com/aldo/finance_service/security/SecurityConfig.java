@@ -34,6 +34,7 @@ public class SecurityConfig {
                 .requestMatchers("/cuentas/**").hasRole("USER")
                 .requestMatchers("/movimientos/**").hasRole("USER")
                 .requestMatchers("/historial/**").hasRole("USER")
+                .requestMatchers("/categorias/**").hasRole("USER")
                 .anyRequest().authenticated()
             )
             .exceptionHandling(ex -> ex
