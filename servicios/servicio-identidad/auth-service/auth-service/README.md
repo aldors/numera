@@ -98,4 +98,4 @@ Todas las respuestas de error usan `ApiError` (`status`, `message`, `timestamp`,
 
 ## Estado
 
-Implementado. No incluye migraciones de esquema ni pruebas unitarias/de integración más allá del `contextLoads` generado por Spring Initializr.
+Implementado. No incluye migraciones de esquema. Incluye pruebas unitarias de servicio y de controlador (MockMvc) con happy/error paths (`AuthServiceImplTest`, `AuthControllerTest`).
