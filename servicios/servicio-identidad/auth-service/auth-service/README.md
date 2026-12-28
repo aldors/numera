@@ -11,6 +11,7 @@ Servicio de identidad de Numera. Es el único responsable del registro de usuari
 - Login con `AuthenticationManager` y emisión de un par de tokens JWT firmados con RS256.
 - Renovación del access token a partir de un refresh token válido, con revocación automática si expira o la cuenta está desactivada.
 - Cierre de sesión mediante revocación del refresh token.
+- Limpieza programada de refresh tokens revocados y expirados (borrado físico tras un periodo de retención).
 - Consulta de los datos del usuario autenticado (`/auth/me`).
 - Gestión del estado de la cuenta (`ACTIVO`, `DESACTIVADO`) y del rol (`USER`).
 
@@ -23,7 +24,7 @@ El esquema se genera con Hibernate a partir de las entidades:
 | `usuarios` | `id` (UUID), `nombre`, `apellido`, `email` único, `password` (BCrypt), `rol`, `estado`, `fecha_creacion`, `fecha_actualizacion` |
 | `refresh_tokens` | `id` (UUID), `usuario_id`, `token_hash` (SHA-256 único), `fecha_expiracion`, `fecha_revocacion`, `fecha_creacion` |
 
-Solo se almacena el hash SHA-256 del refresh token, nunca el token en claro. Un refresh token está activo mientras `fecha_revocacion` sea nula y no haya expirado.
+Solo se almacena el hash SHA-256 del refresh token, nunca el token en claro. Un refresh token está activo mientras `fecha_revocacion` sea nula y no haya expirado. `RefreshTokenLimpiezaScheduler` elimina físicamente las filas revocadas o expiradas cuyas fechas sean anteriores al corte configurado (por defecto, 7 días de retención, diario a las 03:00), conservando los hashes durante la vigencia del token.
 
 ## Seguridad y tokens
 
@@ -82,6 +83,8 @@ Todas las respuestas de error usan `ApiError` (`status`, `message`, `timestamp`,
 | `jwt.issuer` | Issuer esperado de los JWT |
 | `jwt.expiration-access-token` | Vigencia del access token (ms) |
 | `jwt.expiration-refresh-token` | Vigencia del refresh token (ms) |
+| `refresh-token.limpieza.cron` | Cron de limpieza de refresh tokens revocados y expirados (`0 0 3 * * *`) |
+| `refresh-token.limpieza.retencion-dias` | Días de retención antes de eliminar físicamente los tokens (`7`) |
 
 ## Ejecución
 
