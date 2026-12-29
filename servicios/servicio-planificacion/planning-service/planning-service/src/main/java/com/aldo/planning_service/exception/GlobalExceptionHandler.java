@@ -83,6 +83,56 @@ public class GlobalExceptionHandler {
         );
     }
 
+    @ExceptionHandler(MetaNoEncontradaException.class)
+    public ResponseEntity<ApiError> handleMetaNoEncontrada(MetaNoEncontradaException ex) {
+
+        return construirRespuesta(
+                HttpStatus.NOT_FOUND,
+                "Meta no encontrada",
+                List.of(ex.getMessage())
+        );
+    }
+
+    @ExceptionHandler(AportacionNoEncontradaException.class)
+    public ResponseEntity<ApiError> handleAportacionNoEncontrada(AportacionNoEncontradaException ex) {
+
+        return construirRespuesta(
+                HttpStatus.NOT_FOUND,
+                "Aportación no encontrada",
+                List.of(ex.getMessage())
+        );
+    }
+
+    @ExceptionHandler(MetaConAportacionesException.class)
+    public ResponseEntity<ApiError> handleMetaConAportaciones(MetaConAportacionesException ex) {
+
+    return construirRespuesta(
+            HttpStatus.CONFLICT,
+            "Meta con aportaciones",
+            List.of(ex.getMessage())
+        );
+    }
+
+    @ExceptionHandler(MetaEstadoInvalidoException.class)
+    public ResponseEntity<ApiError> handleMetaEstadoInvalido(MetaEstadoInvalidoException ex) {
+
+    return construirRespuesta(
+            HttpStatus.CONFLICT,
+            "Estado inválido",
+            List.of(ex.getMessage())
+        );
+    }
+
+    @ExceptionHandler(AportacionSuperaObjetivoException.class)
+    public ResponseEntity<ApiError> handleAportacionSuperaObjetivo(AportacionSuperaObjetivoException ex) {
+
+    return construirRespuesta(
+            HttpStatus.CONFLICT,
+            "La aportación supera el monto objetivo",
+            List.of(ex.getMessage())
+        );
+    }
+
     private ResponseEntity<ApiError> construirRespuesta(
             HttpStatus estado,
             String mensaje,
