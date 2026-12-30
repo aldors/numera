@@ -2,7 +2,9 @@ package com.aldo.planning_service.service.implementaciones;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -14,6 +16,8 @@ import com.aldo.planning_service.dto.aportacion.AportacionResponse;
 import com.aldo.planning_service.entity.Aportacion;
 import com.aldo.planning_service.entity.MetaFinanciera;
 import com.aldo.planning_service.enums.EstadoMetaFinanciera;
+import com.aldo.planning_service.enums.TipoEntidadHistorial;
+import com.aldo.planning_service.enums.TipoOperacionHistorial;
 import com.aldo.planning_service.exception.AportacionNoEncontradaException;
 import com.aldo.planning_service.exception.AportacionSuperaObjetivoException;
 import com.aldo.planning_service.exception.MetaEstadoInvalidoException;
@@ -23,6 +27,7 @@ import com.aldo.planning_service.repository.AportacionRepository;
 import com.aldo.planning_service.repository.MetaFinancieraRepository;
 import com.aldo.planning_service.security.CurrentUserService;
 import com.aldo.planning_service.service.interfaces.AportacionService;
+import com.aldo.planning_service.service.interfaces.HistorialCambioService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -35,6 +40,7 @@ public class AportacionServiceImpl implements AportacionService {
     private final MetaFinancieraRepository metaRepository;
     private final AportacionMapper aportacionMapper;
     private final CurrentUserService currentUserService;
+    private final HistorialCambioService historialCambioService;
 
     @Override
     public AportacionResponse crear(UUID metaId, AportacionRequest request) {
@@ -52,9 +58,20 @@ public class AportacionServiceImpl implements AportacionService {
         String descripcion = normalizarDescripcion(request.getDescripcion());
         Aportacion aportacion = aportacionMapper.toEntity(request, meta, descripcion);
 
+        Aportacion aportacionGuardada = aportacionRepository.save(aportacion);
+
+        historialCambioService.registrar(
+            usuarioId,
+            TipoEntidadHistorial.APORTACION,
+            aportacionGuardada.getId(),
+            TipoOperacionHistorial.CREACION,
+            null,
+            obtenerDatosAportacion(aportacionGuardada)
+        );
+
         actualizarEstadoMeta(meta);
 
-        return aportacionMapper.toResponse(aportacionRepository.save(aportacion));
+        return aportacionMapper.toResponse(aportacionGuardada);
     }
 
     @Override
@@ -101,11 +118,22 @@ public class AportacionServiceImpl implements AportacionService {
 
         validarMontoDisponible(totalSinAportacionActual, request.getMonto(), meta.getMontoObjetivo());
 
+        Map<String, Object> datosAnteriores = obtenerDatosAportacion(aportacion);
+
         aportacion.setMonto(request.getMonto());
         aportacion.setFechaAportacion(request.getFechaAportacion());
         aportacion.setDescripcion(normalizarDescripcion(request.getDescripcion()));
 
         Aportacion actualizada = aportacionRepository.save(aportacion);
+
+        historialCambioService.registrar(
+            usuarioId,
+            TipoEntidadHistorial.APORTACION,
+            actualizada.getId(),
+            TipoOperacionHistorial.EDICION,
+            datosAnteriores,
+            obtenerDatosAportacion(actualizada)
+        );
 
         actualizarEstadoMeta(meta);
 
@@ -123,9 +151,20 @@ public class AportacionServiceImpl implements AportacionService {
 
         Aportacion aportacion = buscarAportacion(aportacionId, metaId);
 
+        Map<String, Object> datosAnteriores = obtenerDatosAportacion(aportacion);
+
         aportacion.setFechaEliminacion(Instant.now());
 
-        aportacionRepository.save(aportacion);
+        Aportacion aportacionEliminada = aportacionRepository.save(aportacion);
+
+        historialCambioService.registrar(
+            usuarioId,
+            TipoEntidadHistorial.APORTACION,
+            aportacionEliminada.getId(),
+            TipoOperacionHistorial.ELIMINACION,
+            datosAnteriores,
+            obtenerDatosAportacion(aportacionEliminada)
+        );
 
         actualizarEstadoMeta(meta);
     }
@@ -169,6 +208,8 @@ public class AportacionServiceImpl implements AportacionService {
 
     private void actualizarEstadoMeta(MetaFinanciera meta) {
 
+        EstadoMetaFinanciera estadoAnterior = meta.getEstado();
+
         BigDecimal totalAportado = aportacionRepository.calcularTotalAportado(meta.getId());
 
         if (totalAportado.compareTo(meta.getMontoObjetivo()) >= 0) {
@@ -177,7 +218,19 @@ public class AportacionServiceImpl implements AportacionService {
             meta.setEstado(EstadoMetaFinanciera.ACTIVA);
         }
 
-        metaRepository.save(meta);
+        if (estadoAnterior != meta.getEstado()) {
+
+            metaRepository.save(meta);
+
+            historialCambioService.registrar(
+                    meta.getUsuarioId(),
+                    TipoEntidadHistorial.META_FINANCIERA,
+                    meta.getId(),
+                    TipoOperacionHistorial.EDICION,
+                    Map.of("estado", estadoAnterior),
+                    Map.of("estado", meta.getEstado())
+            );
+        }
     }
 
     private String normalizarDescripcion(String descripcion) {
@@ -188,4 +241,19 @@ public class AportacionServiceImpl implements AportacionService {
 
         return descripcion.trim();
     }
+
+
+    private Map<String, Object> obtenerDatosAportacion(Aportacion aportacion) {
+
+        Map<String, Object> datos = new LinkedHashMap<>();
+
+        datos.put("metaId", aportacion.getMeta().getId());
+        datos.put("monto", aportacion.getMonto());
+        datos.put("descripcion", aportacion.getDescripcion());
+        datos.put("fechaAportacion", aportacion.getFechaAportacion());
+        datos.put("fechaEliminacion", aportacion.getFechaEliminacion());
+
+        return datos;
+    }
+
 }

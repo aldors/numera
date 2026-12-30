@@ -4,12 +4,15 @@ import com.aldo.planning_service.dto.presupuesto.ActualizarPresupuestoRequest;
 import com.aldo.planning_service.dto.presupuesto.PresupuestoRequest;
 import com.aldo.planning_service.dto.presupuesto.PresupuestoResponse;
 import com.aldo.planning_service.entity.Presupuesto;
+import com.aldo.planning_service.enums.TipoEntidadHistorial;
+import com.aldo.planning_service.enums.TipoOperacionHistorial;
 import com.aldo.planning_service.exception.PresupuestoDatosInvalidosException;
 import com.aldo.planning_service.exception.PresupuestoNoEncontradoException;
 import com.aldo.planning_service.exception.PresupuestoSuperpuestoException;
 import com.aldo.planning_service.mapper.PresupuestoMapper;
 import com.aldo.planning_service.repository.PresupuestoRepository;
 import com.aldo.planning_service.security.CurrentUserService;
+import com.aldo.planning_service.service.interfaces.HistorialCambioService;
 import com.aldo.planning_service.service.interfaces.PresupuestoService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -17,7 +20,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -28,6 +33,7 @@ public class PresupuestoServiceImpl implements PresupuestoService {
     private final PresupuestoRepository presupuestoRepository;
     private final PresupuestoMapper presupuestoMapper;
     private final CurrentUserService currentUserService;
+    private final HistorialCambioService historialCambioService;
 
     @Override
     public PresupuestoResponse crear(PresupuestoRequest presupuestoRequest) {
@@ -46,7 +52,18 @@ public class PresupuestoServiceImpl implements PresupuestoService {
 
         Presupuesto presupuesto = presupuestoMapper.toEntity(usuarioId, presupuestoRequest);
 
-        return presupuestoMapper.toResponse(presupuestoRepository.save(presupuesto));
+        Presupuesto presupuestoGuardado = presupuestoRepository.save(presupuesto);
+
+        historialCambioService.registrar(
+            usuarioId,
+            TipoEntidadHistorial.PRESUPUESTO,
+            presupuestoGuardado.getId(),
+            TipoOperacionHistorial.CREACION,
+            null,
+            obtenerDatosPresupuesto(presupuestoGuardado)
+        );
+
+        return presupuestoMapper.toResponse(presupuestoGuardado);
     }
 
     @Override
@@ -78,6 +95,8 @@ public class PresupuestoServiceImpl implements PresupuestoService {
 
         Presupuesto presupuesto = buscarPresupuesto(id, usuarioId);
 
+        Map<String, Object> datosAnteriores =  obtenerDatosPresupuesto(presupuesto);
+
         validarFechas(ActualizarPresupuestorequest.getFechaInicio(), ActualizarPresupuestorequest.getFechaFin());
 
         validarSuperposicion(
@@ -95,6 +114,15 @@ public class PresupuestoServiceImpl implements PresupuestoService {
 
         Presupuesto actualizado = presupuestoRepository.save(presupuesto);
 
+        historialCambioService.registrar(
+            usuarioId,
+            TipoEntidadHistorial.PRESUPUESTO,
+            actualizado.getId(),
+            TipoOperacionHistorial.EDICION,
+            datosAnteriores,
+            obtenerDatosPresupuesto(actualizado)
+        );
+
         return presupuestoMapper.toResponse(actualizado);
     }
 
@@ -104,9 +132,21 @@ public class PresupuestoServiceImpl implements PresupuestoService {
         UUID usuarioId = currentUserService.obtenerUsuarioId();
 
         Presupuesto presupuesto = buscarPresupuesto(id, usuarioId);
+
+        Map<String, Object> datosAnteriores = obtenerDatosPresupuesto(presupuesto);
+
         presupuesto.setFechaEliminacion(Instant.now());
 
-        presupuestoRepository.save(presupuesto);
+        Presupuesto presupuestoEliminado = presupuestoRepository.save(presupuesto);
+
+        historialCambioService.registrar(
+            usuarioId,
+            TipoEntidadHistorial.PRESUPUESTO,
+            presupuestoEliminado.getId(),
+            TipoOperacionHistorial.ELIMINACION,
+            datosAnteriores,
+            obtenerDatosPresupuesto(presupuestoEliminado)
+        );
     }
 
     
@@ -131,4 +171,19 @@ public class PresupuestoServiceImpl implements PresupuestoService {
             throw new PresupuestoSuperpuestoException();
         }
     }
+
+
+    private Map<String, Object> obtenerDatosPresupuesto(Presupuesto presupuesto) {
+
+        Map<String, Object> datos = new LinkedHashMap<>();
+
+        datos.put("categoriaId", presupuesto.getCategoriaId());
+        datos.put("montoLimite", presupuesto.getMontoLimite());
+        datos.put("fechaInicio", presupuesto.getFechaInicio());
+        datos.put("fechaFin", presupuesto.getFechaFin());
+        datos.put("fechaEliminacion", presupuesto.getFechaEliminacion());
+
+        return datos;
+    }
+
 }
